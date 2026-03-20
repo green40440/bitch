@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detention Defender: Pencil Mayhem</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #222;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+        }
+        canvas {
+            background-color: #f0e4d0; /* Composition notebook color */
+            border: 5px solid #444;
+            cursor: crosshair;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        .ui {
+            margin-top: 10px;
+            font-size: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui">
+        Score: <span id="score">0</span> | 
+        School Spirit: <span id="spirit">100</span>%
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const spiritEl = document.getElementById('spirit');
+
+    canvas.width = 800;
+    canvas.height = 600;
+
+    let score = 0;
+    let spirit = 100;
+    let gameActive = true;
+
+    // Game Objects
+    const player = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        size: 30,
+        speed: 5,
+        color: '#3498db'
+    };
+
+    const pencils = [];
+    const grumps = [];
+    const keys = {};
+
+    // Input Listeners
+    window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+    
+    canvas.addEventListener('mousedown', (e) => {
+        if (!gameActive) return;
+        
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        // Calculate velocity toward mouse click
+        const angle = Math.atan2(mouseY - player.y, mouseX - player.x);
+        
+        pencils.push({
+            x: player.x,
+            y: player.y,
+            vx: Math.cos(angle) * 8,
+            vy: Math.sin(angle) * 8,
+            size: 15
+        });
+    });
+
+    function spawnGrump() {
+        if (!gameActive) return;
+        const size = 30;
+        let x, y;
+
+        // Randomly spawn from edges
+        if (Math.random() < 0.5) {
+            x = Math.random() < 0.5 ? 0 - size : canvas.width + size;
+            y = Math.random() * canvas.height;
+        } else {
+            x = Math.random() * canvas.width;
+            y = Math.random() < 0.5 ? 0 - size : canvas.height + size;
+        }
+
+        grumps.push({ x, y, size, speed: 1.5 + (score / 500) });
+        setTimeout(spawnGrump, Math.max(500, 1500 - score));
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        // Player Movement
+        if ((keys['w'] || keys['arrowup']) && player.y > 0) player.y -= player.speed;
+        if ((keys['s'] || keys['arrowdown']) && player.y < canvas.height) player.y += player.speed;
+        if ((keys['a'] || keys['arrowleft']) && player.x > 0) player.x -= player.speed;
+        if ((keys['d'] || keys['arrowright']) && player.x < canvas.width) player.x += player.speed;
+
+        // Pencils Logic
+        pencils.forEach((p, pIdx) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            // Remove off-screen pencils
+            if (p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+                pencils.splice(pIdx, 1);
+            }
+        });
+
+        // Grumps Logic
+        grumps.forEach((g, gIdx) => {
+            // Move toward player
+            const angle = Math.atan2(player.y - g.y, player.x - g.x);
+            g.x += Math.cos(angle) * g.speed;
+            g.y += Math.sin(angle) * g.speed;
+
+            // Collision with Player
+            const distToPlayer = Math.hypot(player.x - g.x, player.y - g.y);
+            if (distToPlayer < player.size / 2 + g.size / 2) {
+                spirit -= 10;
+                spiritEl.innerText = spirit;
+                grumps.splice(gIdx, 1);
+                if (spirit <= 0) {
+                    gameActive = false;
+                    alert("EXPELLED! The Grumps took over. Final Score: " + score);
+                    location.reload();
+                }
+            }
+
+            // Collision with Pencils
+            pencils.forEach((p, pIdx) => {
+                const distToPencil = Math.hypot(p.x - g.x, p.y - g.y);
+                if (distToPencil < g.size / 2 + p.size / 2) {
+                    grumps.splice(gIdx, 1);
+                    pencils.splice(pIdx, 1);
+                    score += 10;
+                    scoreEl.innerText = score;
+                }
+            });
+        });
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Player
+        ctx.fillStyle = player.color;
+        ctx.fillRect(player.x - player.size/2, player.y - player.size/2, player.size, player.size);
+
+        // Draw Pencils
+        ctx.fillStyle = '#f1c40f'; // Yellow
+        pencils.forEach(p => {
+            ctx.fillRect(p.x, p.y, 15, 4);
+        });
+
+        // Draw Grumps
+        ctx.fillStyle = '#27ae60'; // Green monsters
+        grumps.forEach(g => {
+            ctx.fillRect(g.x - g.size/2, g.y - g.size/2, g.size, g.size);
+        });
+
+        requestAnimationFrame(() => {
+            update();
+            draw();
+        });
+    }
+
+    spawnGrump();
+    draw();
+</script>
+</body>
+</html>
